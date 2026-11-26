@@ -1,5 +1,6 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
+# 
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcademicTrack.Domain", "AcademicTrack.Domain\AcademicTrack.Domain.csproj", "{BD0FD62D-1FCA-4675-A2A9-961D9A67CDD8}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcademicTrack.Application", "AcademicTrack.Application\AcademicTrack.Application.csproj", "{FBE16B3F-10F8-4192-9070-8D910433919A}"
@@ -9,6 +10,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcademicTrack.API", "AcademicTrack.API\AcademicTrack.API.csproj", "{4C2F49B0-B8E7-4306-A36A-13D4CA5A22BB}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcademicTrack.Integration.Tests", "AcademicTrack.Integration.Tests\AcademicTrack.Integration.Tests.csproj", "{65C746B8-9B19-41BD-A858-789E380E0516}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcademicTrack.Lambda.IndicatorProcessor", "AcademicTrack.Lambda.IndicatorProcessor\AcademicTrack.Lambda.IndicatorProcessor.csproj", "{5B5B838F-8698-4331-ACA6-794D1E217E49}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcademicTrack.Lambda.IndicatorProcessor.Tests", "AcademicTrack.Lambda.IndicatorProcessor.Tests\AcademicTrack.Lambda.IndicatorProcessor.Tests.csproj", "{A2F4F4E1-815D-4DB2-90A9-B7A5689E4AF9}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -36,5 +41,13 @@ Global
 		{65C746B8-9B19-41BD-A858-789E380E0516}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{65C746B8-9B19-41BD-A858-789E380E0516}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{65C746B8-9B19-41BD-A858-789E380E0516}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5B5B838F-8698-4331-ACA6-794D1E217E49}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5B5B838F-8698-4331-ACA6-794D1E217E49}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5B5B838F-8698-4331-ACA6-794D1E217E49}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5B5B838F-8698-4331-ACA6-794D1E217E49}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A2F4F4E1-815D-4DB2-90A9-B7A5689E4AF9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A2F4F4E1-815D-4DB2-90A9-B7A5689E4AF9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A2F4F4E1-815D-4DB2-90A9-B7A5689E4AF9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A2F4F4E1-815D-4DB2-90A9-B7A5689E4AF9}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

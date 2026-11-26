@@ -1,52 +1,45 @@
-﻿using System.Collections.Concurrent;
-using AcademicTrack.Application.AcademicIndicators.DTOs;
+﻿using AcademicTrack.Application.AcademicIndicators.DTOs;
 using AcademicTrack.Application.AcademicIndicators.Interfaces;
+using AcademicTrack.Application.AcademicIndicators.Processing;
 using AcademicTrack.Infrastructure.Persistence;
-using AcademicTrack.Infrastructure.Services;
-using Microsoft.EntityFrameworkCore;
 
 namespace AcademicTrack.Infrastructure.Repositories.AcademicIndicators;
 
 public class AcademicIndicatorsRepository : IAcademicIndicatorsRepository
 {
     private readonly AcademicTrackDbContext _dbContext;
+    // Métricas procesadas desde los Excel: en memoria (local) o en S3, escritas por la Lambda (AWS)
+    private readonly IIndicatorMetricsStore _metricsStore;
+    private readonly IIndicatorFileIngestor _fileIngestor;
 
-    // Dynamic in-memory store holding metrics parsed directly from uploaded Excel files
-    private static readonly ConcurrentDictionary<string, object> _inMemoryMetricsStore = new(StringComparer.OrdinalIgnoreCase);
-
-    public AcademicIndicatorsRepository(AcademicTrackDbContext dbContext)
+    public AcademicIndicatorsRepository(
+        AcademicTrackDbContext dbContext,
+        IIndicatorMetricsStore metricsStore,
+        IIndicatorFileIngestor fileIngestor)
     {
         _dbContext = dbContext;
-    }
-
-    private static string NormalizeProgramName(string? program)
-    {
-        if (string.IsNullOrWhiteSpace(program) || program.Contains("Todos", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Ingeniería de Sistemas";
-        }
-        return program.Trim();
+        _metricsStore = metricsStore;
+        _fileIngestor = fileIngestor;
     }
 
     public async Task<AcademicIndicatorsDashboardDto> GetDashboardDataAsync(string? program, string? period, CancellationToken cancellationToken = default)
     {
-        await Task.CompletedTask;
-
-        var targetProgram = NormalizeProgramName(program);
+        var targetProgram = IndicatorSections.NormalizeProgramName(program);
         bool isSystems = targetProgram.Equals("Ingeniería de Sistemas", StringComparison.OrdinalIgnoreCase);
 
         string sniesCode = isSystems ? "12345" : "67890";
         int durationSemesters = 10;
 
-        var academicKey = $"{targetProgram}_academic";
-        var facultyKey = $"{targetProgram}_faculty";
-        var researchKey = $"{targetProgram}_research";
-        var externalKey = $"{targetProgram}_externalRelations";
-        var graduatesKey = $"{targetProgram}_graduates";
+        var academicTask = _metricsStore.GetAsync<StudentMetricsDto>(targetProgram, IndicatorSections.Academic, cancellationToken);
+        var facultyTask = _metricsStore.GetAsync<FacultyMetricsDto>(targetProgram, IndicatorSections.Faculty, cancellationToken);
+        var researchTask = _metricsStore.GetAsync<ResearchMetricsDto>(targetProgram, IndicatorSections.Research, cancellationToken);
+        var externalTask = _metricsStore.GetAsync<ExternalRelationsMetricsDto>(targetProgram, IndicatorSections.ExternalRelations, cancellationToken);
+        var graduatesTask = _metricsStore.GetAsync<GraduateMetricsDto>(targetProgram, IndicatorSections.Graduates, cancellationToken);
+        await Task.WhenAll(academicTask, facultyTask, researchTask, externalTask, graduatesTask);
 
         // Retrieve metrics dynamically parsed from uploaded Excel files
         StudentMetricsDto studentsMetrics;
-        if (_inMemoryMetricsStore.TryGetValue(academicKey, out var parsedAcademicObj) && parsedAcademicObj is StudentMetricsDto parsedStudents)
+        if (academicTask.Result is StudentMetricsDto parsedStudents)
         {
             var selectedPeriod = string.IsNullOrWhiteSpace(period)
                 ? (parsedStudents.HistoricEnrolment.LastOrDefault()?.Period ?? "2025-1")
@@ -89,7 +82,7 @@ public class AcademicIndicatorsRepository : IAcademicIndicatorsRepository
         }
 
         FacultyMetricsDto facultyMetrics;
-        if (_inMemoryMetricsStore.TryGetValue(facultyKey, out var parsedFacultyObj) && parsedFacultyObj is FacultyMetricsDto parsedFaculty)
+        if (facultyTask.Result is FacultyMetricsDto parsedFaculty)
         {
             facultyMetrics = parsedFaculty;
         }
@@ -106,7 +99,7 @@ public class AcademicIndicatorsRepository : IAcademicIndicatorsRepository
         }
 
         ResearchMetricsDto researchMetrics;
-        if (_inMemoryMetricsStore.TryGetValue(researchKey, out var parsedResearchObj) && parsedResearchObj is ResearchMetricsDto parsedResearch)
+        if (researchTask.Result is ResearchMetricsDto parsedResearch)
         {
             researchMetrics = parsedResearch;
         }
@@ -125,7 +118,7 @@ public class AcademicIndicatorsRepository : IAcademicIndicatorsRepository
         }
 
         ExternalRelationsMetricsDto externalMetrics;
-        if (_inMemoryMetricsStore.TryGetValue(externalKey, out var parsedExternalObj) && parsedExternalObj is ExternalRelationsMetricsDto parsedExternal)
+        if (externalTask.Result is ExternalRelationsMetricsDto parsedExternal)
         {
             externalMetrics = parsedExternal;
         }
@@ -141,7 +134,7 @@ public class AcademicIndicatorsRepository : IAcademicIndicatorsRepository
         }
 
         GraduateMetricsDto graduateMetrics;
-        if (_inMemoryMetricsStore.TryGetValue(graduatesKey, out var parsedGraduatesObj) && parsedGraduatesObj is GraduateMetricsDto parsedGraduates)
+        if (graduatesTask.Result is GraduateMetricsDto parsedGraduates)
         {
             graduateMetrics = parsedGraduates;
         }
@@ -181,41 +174,7 @@ public class AcademicIndicatorsRepository : IAcademicIndicatorsRepository
 
     public async Task<UploadIndicatorResultDto> ProcessIndicatorUploadAsync(string indicatorType, string programName, string period, Stream fileStream, string fileName, long length, CancellationToken cancellationToken = default)
     {
-        await Task.Delay(100, cancellationToken);
-
-        var targetProgram = NormalizeProgramName(programName);
-        string sectionKey = $"{targetProgram}_academic";
-
-        if (indicatorType.Contains("Docente", StringComparison.OrdinalIgnoreCase) || indicatorType.Contains("Formación", StringComparison.OrdinalIgnoreCase) || indicatorType.Equals("faculty", StringComparison.OrdinalIgnoreCase))
-        {
-            sectionKey = $"{targetProgram}_faculty";
-            var facultyMetrics = ExcelParser.ParseFacultyMetrics(fileStream);
-            _inMemoryMetricsStore[sectionKey] = facultyMetrics;
-        }
-        else if (indicatorType.Contains("Investigación", StringComparison.OrdinalIgnoreCase) || indicatorType.Contains("Innovación", StringComparison.OrdinalIgnoreCase) || indicatorType.Equals("research", StringComparison.OrdinalIgnoreCase))
-        {
-            sectionKey = $"{targetProgram}_research";
-            var researchMetrics = ExcelParser.ParseResearchMetrics(fileStream);
-            _inMemoryMetricsStore[sectionKey] = researchMetrics;
-        }
-        else if (indicatorType.Contains("Relaciones", StringComparison.OrdinalIgnoreCase) || indicatorType.Contains("Convenios", StringComparison.OrdinalIgnoreCase) || indicatorType.Contains("Proyección", StringComparison.OrdinalIgnoreCase) || indicatorType.Equals("externalRelations", StringComparison.OrdinalIgnoreCase))
-        {
-            sectionKey = $"{targetProgram}_externalRelations";
-            var externalMetrics = ExcelParser.ParseExternalRelationsMetrics(fileStream);
-            _inMemoryMetricsStore[sectionKey] = externalMetrics;
-        }
-        else if (indicatorType.Contains("Egresados", StringComparison.OrdinalIgnoreCase) || indicatorType.Equals("graduates", StringComparison.OrdinalIgnoreCase))
-        {
-            sectionKey = $"{targetProgram}_graduates";
-            var graduateMetrics = ExcelParser.ParseGraduateMetrics(fileStream);
-            _inMemoryMetricsStore[sectionKey] = graduateMetrics;
-        }
-        else
-        {
-            // Academic / Students (e.g. "2. Cuadro SACES")
-            var studentMetrics = ExcelParser.ParseStudentMetrics(fileStream);
-            _inMemoryMetricsStore[sectionKey] = studentMetrics;
-        }
+        var message = await _fileIngestor.IngestAsync(indicatorType, programName, period, fileStream, fileName, cancellationToken);
 
         int estimatedRecords = (int)(length / 120);
         if (estimatedRecords < 1) estimatedRecords = 1;
@@ -223,7 +182,7 @@ public class AcademicIndicatorsRepository : IAcademicIndicatorsRepository
         return new UploadIndicatorResultDto
         {
             Success = true,
-            Message = $"El archivo Excel '{fileName}' fue leído y procesado exitosamente por el analizador dinámico para {targetProgram}.",
+            Message = message,
             IndicatorType = indicatorType,
             FileName = fileName,
             FileSizeBytes = length,

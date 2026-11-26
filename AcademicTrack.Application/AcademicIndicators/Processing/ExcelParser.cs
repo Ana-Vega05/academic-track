@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using AcademicTrack.Application.AcademicIndicators.DTOs;
 
-namespace AcademicTrack.Infrastructure.Services;
+namespace AcademicTrack.Application.AcademicIndicators.Processing;
 
 public static class ExcelParser
 {

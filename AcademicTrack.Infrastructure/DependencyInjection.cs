@@ -11,6 +11,8 @@ using AcademicTrack.Application.StudentAlumni.PerdidaAsignaturas.Interfaces;
 using AcademicTrack.Infrastructure.Repositories.AcademicIndicators;
 using AcademicTrack.Infrastructure.Repositories.Metas;
 using AcademicTrack.Infrastructure.Repositories.StudentAlumni;
+using AcademicTrack.Infrastructure.Services.AcademicIndicators;
+using Amazon.S3;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,6 +62,25 @@ public static class DependencyInjection
         services.AddScoped<
             IAcademicIndicatorsRepository,
             AcademicIndicatorsRepository>();
+
+        // Excel de indicadores: con Indicators:BucketName (AWS) se suben a S3 y los procesa la Lambda;
+        // sin él (local) la API los procesa en memoria.
+        var indicatorStorage = configuration.GetSection("Indicators").Get<IndicatorStorageOptions>()
+            ?? new IndicatorStorageOptions();
+        services.AddSingleton(indicatorStorage);
+        if (indicatorStorage.UseS3)
+        {
+            services.AddSingleton<IAmazonS3>(_ => string.IsNullOrWhiteSpace(indicatorStorage.ServiceUrl)
+                ? new AmazonS3Client()
+                : new AmazonS3Client(new AmazonS3Config { ServiceURL = indicatorStorage.ServiceUrl, ForcePathStyle = true }));
+            services.AddSingleton<IIndicatorMetricsStore, S3IndicatorMetricsStore>();
+            services.AddSingleton<IIndicatorFileIngestor, S3IndicatorFileIngestor>();
+        }
+        else
+        {
+            services.AddSingleton<IIndicatorMetricsStore, InMemoryIndicatorMetricsStore>();
+            services.AddSingleton<IIndicatorFileIngestor, InlineIndicatorFileIngestor>();
+        }
 
         services.AddScoped<IActivityRepository, ActivityRepository>();
         services.AddScoped<IActivityEvidenceRepository, ActivityEvidenceRepository>();
