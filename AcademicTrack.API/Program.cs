@@ -1,4 +1,4 @@
-using AcademicTrack.Application.AcademicIndicators.Interfaces;
+﻿using AcademicTrack.Application.AcademicIndicators.Interfaces;
 using AcademicTrack.Application.AcademicIndicators.Services;
 using AcademicTrack.Application.Auth.Interfaces;
 using AcademicTrack.Application.Auth.Services;
@@ -54,7 +54,13 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 // Configuración de Autenticación JWT
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "AcademicTrack_DefaultSecretKey_For_Jwt_Security_Token_2024!";
+// La clave JWT nunca va en el código ni en appsettings: llega por la variable Jwt__Key
+// (en AWS, desde Secrets Manager; en local, desde docker-compose / .env).
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
+{
+    throw new InvalidOperationException("Falta Jwt:Key o tiene menos de 32 caracteres (variable de entorno Jwt__Key).");
+}
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "AcademicTrackAPI";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "AcademicTrackClient";
 
@@ -110,6 +116,11 @@ builder.Services.AddScoped<IProgramaService, ProgramaService>();
 builder.Services.AddScoped<MetaService>();
 builder.Services.AddScoped<IAcademicIndicatorsService, AcademicIndicatorsService>();
 
+// /health: proceso + base de datos (alarmas y demostración). /health/live: solo el proceso,
+// para el health check del ALB: así una tarea sana pero saturada no se retira por timeouts de la base.
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AcademicTrackDbContext>("postgres");
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -119,10 +130,17 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<AcademicTrackDbContext>();
+
+        // Con varias réplicas (ECS) todas arrancan a la vez: un bloqueo consultivo de PostgreSQL
+        // hace que solo una aplique migraciones y sembrado; las demás esperan y luego no hacen nada.
+        db.Database.OpenConnection();
+        db.Database.ExecuteSqlRaw("SELECT pg_advisory_lock(727274)");
         db.Database.Migrate();
         logger.LogInformation("Migraciones de PostgreSQL aplicadas exitosamente.");
 
-        DbInitializer.Seed(db);
+        DbInitializer.Seed(db, builder.Configuration["Seed:AdminPassword"], builder.Configuration["Seed:DemoUsersPassword"]);
+        db.Database.ExecuteSqlRaw("SELECT pg_advisory_unlock(727274)");
+        db.Database.CloseConnection();
         logger.LogInformation("Sembrado de datos iniciales ejecutado exitosamente.");
     }
     catch (Exception ex)
@@ -147,5 +165,10 @@ if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHealthChecks("/health").AllowAnonymous();
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false
+}).AllowAnonymous();
 
 app.Run();

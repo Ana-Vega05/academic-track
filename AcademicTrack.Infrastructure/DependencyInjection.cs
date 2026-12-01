@@ -1,4 +1,4 @@
-using AcademicTrack.Application.AcademicIndicators.Interfaces;
+﻿using AcademicTrack.Application.AcademicIndicators.Interfaces;
 using AcademicTrack.Application.Metas.Interfaces;
 using AcademicTrack.Application.Metas.Services;
 using AcademicTrack.Application.Services;
@@ -30,8 +30,13 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException(
                 "No se encontró la cadena de conexión 'DefaultConnection'.");
 
+        // Reintentos ante fallas transitorias: cubren la conmutación de RDS Multi-AZ (~15-40 s)
         services.AddDbContext<AcademicTrackDbContext>(options =>
-            options.UseNpgsql(connectionString));
+            options.UseNpgsql(connectionString, npgsql =>
+                npgsql.EnableRetryOnFailure(
+                    maxRetryCount: 5,
+                    maxRetryDelay: TimeSpan.FromSeconds(10),
+                    errorCodesToAdd: null)));
 
         services.AddScoped<IDatabaseUtilities, DatabaseUtilities>();
 

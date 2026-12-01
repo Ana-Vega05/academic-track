@@ -1,4 +1,4 @@
-using AcademicTrack.Domain.Entities;
+﻿using AcademicTrack.Domain.Entities;
 using AcademicTrack.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,7 +6,9 @@ namespace AcademicTrack.Infrastructure.Persistence;
 
 public static class DbInitializer
 {
-    public static void Seed(AcademicTrackDbContext context)
+    /// <param name="adminPassword">Contraseña del usuario admin inicial (Seed:AdminPassword). Sin ella no se crea el admin.</param>
+    /// <param name="demoPassword">Contraseña de los usuarios de prueba docente y consultor (Seed:DemoUsersPassword). Opcional.</param>
+    public static void Seed(AcademicTrackDbContext context, string? adminPassword = null, string? demoPassword = null)
     {
         // 1. DDL: Garantizar la creación de tablas e índices de actividades de forma directa e incondicional
         try
@@ -315,7 +317,11 @@ public static class DbInitializer
 
             var hasher = new AcademicTrack.Application.Auth.Services.PasswordHasher();
 
-            if (!context.Users.Any())
+            if (!context.Users.Any() && string.IsNullOrWhiteSpace(adminPassword))
+            {
+                Console.WriteLine("No se sembró el usuario admin: falta Seed:AdminPassword (variable Seed__AdminPassword).");
+            }
+            else if (!context.Users.Any())
             {
                 var adminUser = new User
                 {
@@ -324,14 +330,14 @@ public static class DbInitializer
                     FullName = "Administrador del Sistema",
                     Role = "Administrador",
                     RoleId = adminDbRole?.Id,
-                    PasswordHash = hasher.HashPassword("Admin123*!"),
+                    PasswordHash = hasher.HashPassword(adminPassword!),
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 };
 
                 context.Users.Add(adminUser);
                 context.SaveChanges();
-                Console.WriteLine("Usuario inicial administrador sembrado exitosamente (admin / Admin123*!).");
+                Console.WriteLine("Usuario inicial administrador sembrado exitosamente (admin).");
             }
             else if (adminDbRole != null)
             {
@@ -347,7 +353,7 @@ public static class DbInitializer
 
             // Sembrado de usuarios de prueba para verificar restricciones de roles
             var testDocRole = context.Roles.FirstOrDefault(r => r.Name == "Docente");
-            if (testDocRole != null && !context.Users.Any(u => u.Username == "docente"))
+            if (!string.IsNullOrWhiteSpace(demoPassword) && testDocRole != null && !context.Users.Any(u => u.Username == "docente"))
             {
                 context.Users.Add(new User
                 {
@@ -356,14 +362,14 @@ public static class DbInitializer
                     FullName = "Docente Académico",
                     Role = testDocRole.Name,
                     RoleId = testDocRole.Id,
-                    PasswordHash = hasher.HashPassword("Docente123*!"),
+                    PasswordHash = hasher.HashPassword(demoPassword!),
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 });
             }
 
             var testConsultRole = context.Roles.FirstOrDefault(r => r.Name == "Consultor");
-            if (testConsultRole != null && !context.Users.Any(u => u.Username == "consultor"))
+            if (!string.IsNullOrWhiteSpace(demoPassword) && testConsultRole != null && !context.Users.Any(u => u.Username == "consultor"))
             {
                 context.Users.Add(new User
                 {
@@ -372,7 +378,7 @@ public static class DbInitializer
                     FullName = "Usuario Consultor",
                     Role = testConsultRole.Name,
                     RoleId = testConsultRole.Id,
-                    PasswordHash = hasher.HashPassword("Consultor123*!"),
+                    PasswordHash = hasher.HashPassword(demoPassword!),
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 });

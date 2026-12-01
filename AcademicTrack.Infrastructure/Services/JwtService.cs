@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using AcademicTrack.Application.Auth.Interfaces;
@@ -19,7 +19,8 @@ public class JwtService : IJwtService
 
     public (string Token, DateTime Expiration) GenerateToken(User user, IEnumerable<string>? permissions = null)
     {
-        var secretKey = _configuration["Jwt:Key"] ?? "AcademicTrack_DefaultSecretKey_For_Jwt_Security_Token_2024!";
+        var secretKey = _configuration["Jwt:Key"]
+            ?? throw new InvalidOperationException("Falta Jwt:Key (variable de entorno Jwt__Key).");
         var issuer = _configuration["Jwt:Issuer"] ?? "AcademicTrackAPI";
         var audience = _configuration["Jwt:Audience"] ?? "AcademicTrackClient";
         var expirationHours = int.TryParse(_configuration["Jwt:ExpirationHours"], out var hours) ? hours : 24;
